@@ -1,9 +1,10 @@
 import axios from "axios";
 
-export const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || "http://localhost:8000";
+export const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || window.location.origin).replace(/\/+$/, "");
 
 const api = axios.create({
   baseURL: API_BASE_URL,
+  timeout: 30000,
 });
 
 // Attach JWT to every request automatically
@@ -19,7 +20,11 @@ api.interceptors.request.use((config) => {
 api.interceptors.response.use(
   (res) => res,
   (err) => {
-    if (err.response?.status === 401) {
+    const detail = err.response?.data?.detail;
+    if (Array.isArray(detail)) {
+      err.response.data.detail = detail.map(e => String(e.loc.at(-1)) + " – " + e.msg).join(". ");
+    }
+    if (err.response?.status === 401 && err.config.headers.Authorization) {
       localStorage.removeItem("chatflow_token");
       localStorage.removeItem("chatflow_user");
       if (!window.location.pathname.startsWith("/login")) {
@@ -52,7 +57,7 @@ export const scanQr = (qrUuid) => api.post("/api/scan-qr", { qr_uuid: qrUuid });
 
 // ---------- Chat ----------
 export const fetchConversations = () => api.get("/api/conversations");
-export const fetchMessages = (userId) => api.get(`/api/messages/${userId}`);
+export const fetchMessages = (userId, offset=0) => api.get(`/api/messages/${userId}`, { params:{offset} });
 export const sendMessageRest = (data) => api.post("/api/message", data);
 export const editMessageRest = (id, data) => api.put(`/api/message/${id}`, data);
 export const deleteMessageRest = (id) => api.delete(`/api/message/${id}`);

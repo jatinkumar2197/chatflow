@@ -88,11 +88,10 @@ def create_message(
 def get_conversation(
     db: Session, user_id: int, other_user_id: int, limit: int = 100, offset: int = 0
 ) -> List[models.Message]:
-    return (
+    rows = (
         db.query(models.Message)
         .filter(
             and_(
-                models.Message.is_deleted == False,  # noqa: E712
                 or_(
                     and_(
                         models.Message.sender_id == user_id,
@@ -105,11 +104,12 @@ def get_conversation(
                 ),
             )
         )
-        .order_by(models.Message.created_at.asc())
+        .order_by(models.Message.id.desc())
         .offset(offset)
         .limit(limit)
         .all()
     )
+    return rows[::-1]
 
 
 def mark_messages_read(db: Session, reader_id: int, sender_id: int) -> int:
@@ -119,9 +119,10 @@ def mark_messages_read(db: Session, reader_id: int, sender_id: int) -> int:
         .filter(
             models.Message.sender_id == sender_id,
             models.Message.receiver_id == reader_id,
+            models.Message.is_deleted.is_(False),
             models.Message.is_read == False,  # noqa: E712
         )
-        .update({"is_read": True}, synchronize_session=False)
+        .update({"is_read": True, "is_delivered": True}, synchronize_session=False)
     )
     db.commit()
     return updated
@@ -133,6 +134,7 @@ def get_unread_count(db: Session, reader_id: int, sender_id: int) -> int:
         .filter(
             models.Message.sender_id == sender_id,
             models.Message.receiver_id == reader_id,
+            models.Message.is_deleted.is_(False),
             models.Message.is_read == False,  # noqa: E712
         )
         .count()
@@ -183,14 +185,14 @@ def get_conversations_list(db: Session, user_id: int) -> List[dict]:
                     and_(models.Message.sender_id == partner_id, models.Message.receiver_id == user_id),
                 )
             )
-            .order_by(models.Message.created_at.desc())
+            .order_by(models.Message.id.desc())
             .first()
         )
         unread = get_unread_count(db, reader_id=user_id, sender_id=partner_id)
         results.append({"user": partner, "last_message": last_msg, "unread_count": unread})
 
     results.sort(
-        key=lambda r: r["last_message"].created_at if r["last_message"] else datetime.min,
+        key=lambda r: r["last_message"].id if r["last_message"] else 0,
         reverse=True,
     )
     return results

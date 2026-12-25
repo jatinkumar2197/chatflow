@@ -1,10 +1,11 @@
 import { useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useNavigate, useLocation } from "react-router-dom";
 import { useAuth } from "../hooks/useAuth";
 
 export default function Login() {
   const { login } = useAuth();
   const navigate = useNavigate();
+  const {state} = useLocation();
   const [form, setForm] = useState({ email: "", password: "" });
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
@@ -15,7 +16,7 @@ export default function Login() {
     setSubmitting(true);
     try {
       await login(form.email, form.password);
-      navigate("/dashboard");
+      navigate(state?.from?.startsWith("/chat/") ? state.from : "/dashboard", {replace:true});
     } catch (err) {
       setError(err.response?.data?.detail || "Login failed. Please try again.");
     } finally {
@@ -63,8 +64,8 @@ export default function Login() {
         </form>
 
         <p className="text-xs text-slate-400 mt-6 text-center">
-          Don't have an account?{" "}
-          <Link to="/register" className="text-brand-600 font-medium">
+          Don’t have an account?{" "}
+          <Link state={state} to="/register" className="text-brand-600 font-medium">
             Sign up
           </Link>
         </p>

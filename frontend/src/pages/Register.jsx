@@ -1,10 +1,11 @@
 import { useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useNavigate, useLocation } from "react-router-dom";
 import { useAuth } from "../hooks/useAuth";
 
 export default function Register() {
   const { register } = useAuth();
   const navigate = useNavigate();
+  const {state} = useLocation();
   const [form, setForm] = useState({ username: "", email: "", password: "" });
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
@@ -15,7 +16,7 @@ export default function Register() {
     setSubmitting(true);
     try {
       await register(form.username, form.email, form.password);
-      navigate("/dashboard");
+      navigate(state?.from?.startsWith("/chat/") ? state.from : "/dashboard", {replace:true});
     } catch (err) {
       setError(err.response?.data?.detail || "Registration failed. Please try again.");
     } finally {
@@ -28,7 +29,7 @@ export default function Register() {
       <div className="w-full max-w-sm bg-white rounded-2xl shadow-sm border border-slate-100 p-8">
         <h1 className="text-2xl font-bold text-brand-600 mb-1">Create your account</h1>
         <p className="text-sm text-slate-400 mb-6">
-          You'll get a personal QR code to let others start chats with you instantly.
+          You’ll get a personal QR code to let others start chats with you instantly.
         </p>
 
         <form onSubmit={handleSubmit} className="space-y-4">
@@ -77,7 +78,7 @@ export default function Register() {
 
         <p className="text-xs text-slate-400 mt-6 text-center">
           Already have an account?{" "}
-          <Link to="/login" className="text-brand-600 font-medium">
+          <Link state={state} to="/login" className="text-brand-600 font-medium">
             Log in
           </Link>
         </p>

@@ -1,10 +1,10 @@
 export function formatTime(dateString) {
-  const date = new Date(dateString);
+  const date = new Date(/(Z|[+-]\d\d:\d\d)$/.test(dateString) ? dateString : dateString + "Z");
   return date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 }
 
 export function formatLastSeen(dateString) {
-  const date = new Date(dateString);
+  const date = new Date(/(Z|[+-]\d\d:\d\d)$/.test(dateString) ? dateString : dateString + "Z");
   const diffMs = Date.now() - date.getTime();
   const diffMins = Math.floor(diffMs / 60000);
 

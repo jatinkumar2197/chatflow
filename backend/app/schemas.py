@@ -2,13 +2,21 @@
 Pydantic schemas used for request validation and response serialization.
 """
 from datetime import datetime
-from typing import Optional, List
+from typing import Optional, Literal
+from pydantic import field_validator
 from pydantic import BaseModel, EmailStr, ConfigDict, Field
 
 
 # ---------- Auth ----------
 
 class UserRegister(BaseModel):
+    @field_validator("password")
+    @classmethod
+    def fits_bcrypt(cls, value):
+        if len(value.encode()) > 72:
+            raise ValueError("Password must fit in 72 UTF-8 bytes")
+        return value
+
     username: str = Field(min_length=3, max_length=50)
     email: EmailStr
     password: str = Field(min_length=6, max_length=128)
@@ -62,13 +70,15 @@ class UserUpdate(BaseModel):
 # ---------- Chat ----------
 
 class MessageCreate(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)
     receiver_id: int
-    message: str = Field(min_length=1)
-    message_type: str = "text"
+    message: str = Field(min_length=1, max_length=4000)
+    message_type: Literal["text"] = "text"
 
 
 class MessageUpdate(BaseModel):
-    message: str = Field(min_length=1)
+    model_config = ConfigDict(str_strip_whitespace=True)
+    message: str = Field(min_length=1, max_length=4000)
 
 
 class MessageOut(BaseModel):

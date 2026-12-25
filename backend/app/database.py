@@ -1,47 +1,45 @@
-
+"""Local SQLite by default. Never silently substitute SQLite for a hosted database."""
 import os
+from pathlib import Path
+
 from dotenv import load_dotenv
 from sqlalchemy import create_engine
-from sqlalchemy.orm import sessionmaker, declarative_base
+from sqlalchemy.engine import make_url
+from sqlalchemy.orm import declarative_base, sessionmaker
 
-load_dotenv()
+ROOT = Path(__file__).resolve().parent.parent
+load_dotenv(ROOT / ".env", interpolate=False)
+HOSTED = bool(os.getenv("RENDER") or os.getenv("CHATFLOW_PRODUCTION") == "1")
+FRONTEND = (os.getenv("FRONTEND_ORIGIN") or "http://localhost:8000").strip().rstrip("/")
 
-DATABASE_URL = os.getenv("DATABASE_URL")
 
-if not DATABASE_URL:
-    raise RuntimeError("DATABASE_URL is missing")
+QR_ORIGIN = (os.getenv("FRONTEND_ORIGIN") or os.getenv("APP_BASE_URL") or FRONTEND).strip().rstrip("/")
 
-if DATABASE_URL.startswith("mysql://"):
-    DATABASE_URL = DATABASE_URL.replace(
-        "mysql://", "mysql+pymysql://", 1
-    )
 
-engine = create_engine(
-    DATABASE_URL,
-    pool_pre_ping=True,
-    pool_recycle=280,
-    pool_size=2,
-    max_overflow=3,
-    pool_timeout=30,
-    connect_args={
-        "connect_timeout": 30,
-        "read_timeout": 60,
-        "write_timeout": 60,
-    },
-)
+def database_engine():
+    value = (os.getenv("DATABASE_URL") or os.getenv("MYSQL_PUBLIC_URL") or "").strip()
+    if not value:
+        if HOSTED:
+            raise RuntimeError("Set DATABASE_URL to the public MySQL URL on Render.")
+        value = f"sqlite:///{ROOT / 'chatflow.sqlite3'}"
+    url = make_url(value)
+    if url.get_backend_name() == "sqlite" and not HOSTED:
+        return create_engine(url, connect_args={"check_same_thread": False, "timeout": 15})
+    if url.drivername not in ("mysql", "mysql+pymysql") or not url.host or not url.database:
+        raise RuntimeError("Use a mysql:// URL including host, port and database.")
+    if HOSTED and url.host.endswith(".railway.internal"):
+        raise RuntimeError("Use Railway's public MySQL URL from outside Railway.")
+    url = url.set(drivername="mysql+pymysql").update_query_dict({"charset": "utf8mb4"})
+    return create_engine(url, pool_pre_ping=True, pool_recycle=240, pool_timeout=10,
+                         pool_size=5, max_overflow=3, hide_parameters=True,
+                         connect_args={"connect_timeout": 10, "read_timeout": 20, "write_timeout": 20})
 
-SessionLocal = sessionmaker(
-    autocommit=False,
-    autoflush=False,
-    bind=engine
-)
 
+engine = database_engine()
+SessionLocal = sessionmaker(autoflush=False, bind=engine)
 Base = declarative_base()
 
 
 def get_db():
-    db = SessionLocal()
-    try:
+    with SessionLocal() as db:
         yield db
-    finally:
-        db.close()

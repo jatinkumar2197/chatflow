@@ -1,27 +1,13 @@
-# ChatFlow Backend (FastAPI)
+# ChatFlow API
 
-Real-time chat API with JWT authentication, WebSockets, MySQL, and
-QR-code based user discovery.
+See the [project guide](../README.md) for local startup, deployment settings and integration tests.
+The API exposes interactive documentation at /docs and a database check at /health/db.
 
-## Setup
+Send the JWT from registration or login as an Authorization bearer header for HTTP endpoints.
+For live events, open /api/ws and send the raw JWT as the first text frame within ten seconds.
+Wait for a JSON event with type "ready" before sending chat events. The token never appears in the URL.
 
-```bash
-python -m venv venv
-source venv/bin/activate      # Windows: venv\Scripts\activate
-pip install -r requirements.txt
-cp .env.example .env          # then edit DATABASE_URL / SECRET_KEY
-```
-
-Create the MySQL database (tables are auto-created on first run):
-
-```sql
-CREATE DATABASE chatflow CHARACTER SET utf8mb4;
-```
-
-Run the server:
-
-```bash
-uvicorn app.main:app --reload --port 8000
-```
-
-API docs: http://localhost:8000/docs
+The React client uses POST /api/message for confirmed writes, then receives message, message_edited,
+message_deleted, delivered, typing, read_receipt and presence events on the WebSocket.
+The socket also accepts message events with receiver_id and message fields.
+The application stores message history on the server. It uses one in-memory connection manager per process.

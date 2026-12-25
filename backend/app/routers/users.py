@@ -2,7 +2,7 @@
 User routes: profile management, online users list, profile picture upload,
 and QR-code based user discovery.
 """
-import os
+from ..database import QR_ORIGIN as APP_BASE_URL
 from typing import List
 from fastapi import APIRouter, Depends, HTTPException, UploadFile, File
 from sqlalchemy.orm import Session
@@ -15,7 +15,6 @@ from ..websocket import manager
 
 router = APIRouter(prefix="/api", tags=["Users"])
 
-APP_BASE_URL = os.getenv("APP_BASE_URL", "http://localhost:8000")
 ALLOWED_IMAGE_TYPES = {"image/jpeg", "image/png", "image/webp"}
 MAX_IMAGE_SIZE = 5 * 1024 * 1024  # 5 MB
 
@@ -53,7 +52,7 @@ def update_profile(
 
 
 @router.post("/profile/picture", response_model=schemas.UserOut)
-async def upload_profile_picture(
+def upload_profile_picture(
     file: UploadFile = File(...),
     current_user: models.User = Depends(get_current_user),
     db: Session = Depends(get_db),
@@ -62,7 +61,7 @@ async def upload_profile_picture(
     if file.content_type not in ALLOWED_IMAGE_TYPES:
         raise HTTPException(status_code=400, detail="Only JPEG, PNG, or WEBP images are allowed")
 
-    contents = await file.read()
+    contents = file.file.read(MAX_IMAGE_SIZE + 1)
     if len(contents) > MAX_IMAGE_SIZE:
         raise HTTPException(status_code=400, detail="Image must be smaller than 5MB")
 
@@ -78,9 +77,10 @@ async def upload_profile_picture(
 @router.get("/my-qr")
 def get_my_qr(current_user: models.User = Depends(get_current_user)):
     """Return the current user's QR code image path and deep link."""
+    path = generate_qr_code(current_user.qr_uuid, APP_BASE_URL)
     return {
         "qr_uuid": current_user.qr_uuid,
-        "qr_image_url": f"/{current_user.qr_image_path}" if current_user.qr_image_path else None,
+        "qr_image_url": f"/{path}",
         "deep_link": f"{APP_BASE_URL}/chat/{current_user.qr_uuid}",
     }
 

@@ -30,13 +30,15 @@ export function AuthProvider({ children }) {
         setUser(res.data);
         localStorage.setItem("chatflow_user", JSON.stringify(res.data));
       })
-      .catch(() => {
+      .catch((err) => {
+        if (err.response?.status !== 401) return;
+        socketService.disconnect();
         localStorage.removeItem("chatflow_token");
         localStorage.removeItem("chatflow_user");
         setUser(null);
       })
       .finally(() => setLoading(false));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    return () => socketService.disconnect();
   }, []);
 
   const login = async (email, password) => {

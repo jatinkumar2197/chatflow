@@ -1,5 +1,5 @@
-import { useState, useRef, useEffect } from "react";
-import Picker from "emoji-picker-react";
+import { lazy, Suspense, useState, useRef, useEffect } from "react";
+const Picker = lazy(() => import("emoji-picker-react"));
 
 /**
  * Small popover-based emoji picker button. Wraps `emoji-picker-react`.
@@ -28,14 +28,15 @@ export default function EmojiPicker({ onSelect }) {
       </button>
       {open && (
         <div className="absolute bottom-12 left-0 z-20 shadow-xl rounded-xl overflow-hidden">
+          <Suspense fallback={<div>Loading…</div>}>
           <Picker
             onEmojiClick={(emojiData) => {
               onSelect(emojiData.emoji);
               setOpen(false);
             }}
             height={350}
-            width={300}
-          />
+            width={Math.min(300, window.innerWidth - 32)}
+          /></Suspense>
         </div>
       )}
     </div>

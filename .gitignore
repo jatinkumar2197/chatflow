@@ -20,3 +20,10 @@ backend/app/static/profiles/*
 .DS_Store
 .vscode/
 *.log
+
+.venv/
+backend/.local-key
+backend/*.sqlite3*
+backend/.venv/
+__pycache__/
+.env

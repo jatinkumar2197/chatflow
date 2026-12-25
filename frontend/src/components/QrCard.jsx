@@ -17,17 +17,25 @@ export default function QrCard() {
     load();
   }, []);
 
-  const handleDownload = () => {
+  const handleDownload = async () => {
     if (!qr?.qr_image_url) return;
     const link = document.createElement("a");
-    link.href = `${API_BASE_URL}${qr.qr_image_url}`;
+    const image = await fetch(API_BASE_URL + qr.qr_image_url);
+    if (!image.ok) return;
+    link.href = URL.createObjectURL(await image.blob());
     link.download = "chatflow-qr.png";
     link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 1000);
   };
 
   const handleCopyLink = async () => {
     if (!qr?.deep_link) return;
-    await navigator.clipboard.writeText(qr.deep_link);
+    try {
+      await navigator.clipboard.writeText(qr.deep_link);
+    } catch {
+      window.prompt("Copy this ChatFlow link", qr.deep_link);
+      return;
+    }
     setCopied(true);
     setTimeout(() => setCopied(false), 1500);
   };
@@ -60,7 +68,7 @@ export default function QrCard() {
         </div>
       )}
 
-      <div className="flex gap-2 mt-5">
+      <div className="flex flex-wrap justify-center gap-2 mt-5">
         <button
           onClick={handleDownload}
           className="px-4 py-2 text-xs rounded-lg bg-brand-500 text-white font-medium"

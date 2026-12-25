@@ -3,6 +3,7 @@ WebSocket connection manager.
 Tracks active connections per user and handles broadcasting of
 messages, typing indicators, read receipts, and presence events.
 """
+import asyncio
 import json
 from typing import Dict, List
 from fastapi import WebSocket
@@ -14,7 +15,6 @@ class ConnectionManager:
         self.active_connections: Dict[int, List[WebSocket]] = {}
 
     async def connect(self, user_id: int, websocket: WebSocket):
-        await websocket.accept()
         self.active_connections.setdefault(user_id, []).append(websocket)
 
     def disconnect(self, user_id: int, websocket: WebSocket):
@@ -31,7 +31,7 @@ class ConnectionManager:
         """Send a JSON payload to every active connection of a specific user."""
         for ws in list(self.active_connections.get(user_id, [])):
             try:
-                await ws.send_text(json.dumps(payload, default=str))
+                await asyncio.wait_for(ws.send_text(json.dumps(payload, default=str)), timeout=5)
             except Exception:
                 self.disconnect(user_id, ws)
 

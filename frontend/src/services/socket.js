@@ -1,67 +1,66 @@
-const WS_BASE_URL = import.meta.env.VITE_WS_BASE_URL || "ws://localhost:8000";
+import { API_BASE_URL } from "./api";
 
-/**
- * Thin wrapper around the native WebSocket API for the /api/ws/{token}
- * endpoint. Supports auto-reconnect and a simple pub/sub listener model.
- */
+const base = (import.meta.env.VITE_WS_BASE_URL || API_BASE_URL).replace(/^http/, "ws").replace(/\/+$/, "");
+
 class SocketService {
-  constructor() {
-    this.socket = null;
-    this.listeners = new Set();
-    this.reconnectTimer = null;
-    this.token = null;
-  }
+  listeners = new Set();
+  ready = false;
 
   connect(token) {
+    if (this.token === token && this.socket?.readyState < 2) return;
+    this.disconnect();
     this.token = token;
-    this._open();
+    this.open();
   }
 
-  _open() {
-    if (!this.token) return;
-    this.socket = new WebSocket(`${WS_BASE_URL}/api/ws/${this.token}`);
-
-    this.socket.onmessage = (event) => {
-      try {
-        const payload = JSON.parse(event.data);
-        this.listeners.forEach((cb) => cb(payload));
-      } catch {
-        // ignore malformed frames
-      }
+  open() {
+    const ws = new WebSocket(base + "/api/ws");
+    this.socket = ws;
+    ws.onopen = () => {
+      if (ws === this.socket) ws.send(this.token);
     };
-
-    this.socket.onclose = () => {
-      // simple auto-reconnect after 2s if we still have a token
-      if (this.token) {
-        this.reconnectTimer = setTimeout(() => this._open(), 2000);
+    ws.onmessage = ({data}) => {
+      if (ws !== this.socket) return;
+      let event;
+      try { event = JSON.parse(data); } catch { return; }
+      if (event.type === "ready") this.ready = true;
+      if (event.type === "message") this.send({type:"delivered", id:event.data.id});
+      this.listeners.forEach(fn => fn(event));
+    };
+    ws.onclose = ({code}) => {
+      if (this.socket !== ws) return;
+      this.ready = false;
+      if (code === 1008) {
+        if (localStorage.getItem("chatflow_token") === this.token) {
+          localStorage.removeItem("chatflow_token");
+          localStorage.removeItem("chatflow_user");
+          window.location.replace("/login");
+        }
+        return;
       }
+      this.listeners.forEach(fn => fn({type:"disconnected"}));
+      if (this.token) this.timer = setTimeout(() => this.open(), 2000);
     };
   }
 
   disconnect() {
+    clearTimeout(this.timer);
     this.token = null;
-    clearTimeout(this.reconnectTimer);
+    this.ready = false;
     this.socket?.close();
     this.socket = null;
   }
 
-  send(payload) {
-    if (this.socket?.readyState === WebSocket.OPEN) {
-      this.socket.send(JSON.stringify(payload));
-    }
+  send(event) {
+    if (this.ready && this.socket?.readyState === WebSocket.OPEN)
+      this.socket.send(JSON.stringify(event));
   }
 
-  sendMessage(receiverId, message, messageType = "text") {
-    this.send({ type: "message", receiver_id: receiverId, message, message_type: messageType });
+  sendTyping(id, isTyping) {
+    this.send({type:"typing", receiver_id:id, is_typing:isTyping});
   }
 
-  sendTyping(receiverId, isTyping) {
-    this.send({ type: "typing", receiver_id: receiverId, is_typing: isTyping });
-  }
-
-  sendRead(senderId) {
-    this.send({ type: "read", sender_id: senderId });
-  }
+  sendRead(id) { this.send({type:"read", sender_id:id}); }
 
   subscribe(callback) {
     this.listeners.add(callback);
@@ -69,5 +68,4 @@ class SocketService {
   }
 }
 
-const socketService = new SocketService();
-export default socketService;
+export default new SocketService();

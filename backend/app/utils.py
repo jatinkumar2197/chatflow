@@ -43,9 +43,16 @@ def generate_qr_code(qr_uuid: str, app_base_url: str) -> str:
 
 def save_profile_image(file_bytes: bytes, original_filename: str, user_id: int) -> str:
     """Save an uploaded profile image to disk and return its relative path."""
-    ext = os.path.splitext(original_filename)[1] or ".jpg"
-    filename = f"user_{user_id}_{uuid.uuid4().hex[:8]}{ext}"
-    filepath = os.path.join(PROFILE_DIR, filename)
-    with open(filepath, "wb") as f:
-        f.write(file_bytes)
+    from io import BytesIO
+    from PIL import Image, ImageOps
+    from fastapi import HTTPException
+    filename = f"user_{user_id}_{uuid.uuid4().hex}.png"
+    try:
+        with Image.open(BytesIO(file_bytes), formats=["JPEG", "PNG", "WEBP"]) as picture:
+            if picture.width * picture.height > 16000000:
+                raise ValueError("Image too large")
+            picture.thumbnail((512, 512))
+            ImageOps.exif_transpose(picture).convert("RGBA").save(os.path.join(PROFILE_DIR, filename))
+    except (OSError, ValueError, Image.DecompressionBombError):
+        raise HTTPException(400, "Choose a valid JPEG, PNG or WebP image under 16 megapixels.")
     return f"static/profiles/{filename}"

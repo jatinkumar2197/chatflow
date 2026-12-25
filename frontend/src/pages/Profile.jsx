@@ -33,9 +33,11 @@ export default function Profile() {
     if (!file) return;
     const formData = new FormData();
     formData.append("file", file);
+    try {
     const res = await uploadProfilePicture(formData);
     setUser(res.data);
     localStorage.setItem("chatflow_user", JSON.stringify(res.data));
+    } catch (err) { setMessage(err.response?.data?.detail || "Upload failed."); }
   };
 
   return (

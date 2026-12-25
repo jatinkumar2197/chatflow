@@ -1,186 +1,61 @@
-# ChatFlow 💬
+# ChatFlow
 
-A production-quality real-time chat application with JWT authentication,
-WebSocket-powered messaging, and a **QR-code based instant chat-initiation
-system** (scan a friend's QR code — like a digital business card — and
-start chatting immediately).
+One-to-one chat with a React interface, FastAPI, SQLAlchemy and WebSockets.
+Messages are stored in SQLite locally or MySQL on a hosted server. The server
+can read messages. This app does not implement end-to-end encryption.
 
-**Tech stack:** FastAPI · React (Vite) · MySQL · SQLAlchemy · WebSockets · JWT · Tailwind CSS
+## Run on Windows
 
----
+1. Install Python 3.12 with the Python launcher. From a Git checkout, also install Node.js 22 with npm. The prebuilt Windows ZIP already includes the compiled web app.
+2. Extract the entire ZIP to a writable folder. Double-click **Start-ChatFlow.bat** inside it. The first launch needs internet to install packages.
+3. Keep the terminal open. Visit [ChatFlow](http://localhost:8000) if the browser does not open automatically.
+4. Select **Sign up** and create an account. Open a private window at the same address, create another account with a different email address, and choose the first user. Send a message in each direction.
+5. Press Ctrl+C in the terminal to stop the server. Use the same launcher to return later.
 
-## Features
+From PowerShell run `py -3 run.py` or from macOS/Linux run `python3 run.py`.
+Use `--no-browser` to skip automatic browser launch and `--build` to rebuild the UI after source edits.
+The launcher creates a project-local virtual environment and uses npm.cmd on Windows.
+No PowerShell execution policy change or MySQL install is needed.
 
-**Authentication**
-- Register / Login with JWT
-- bcrypt password hashing
-- Protected routes & token verification
-- Logout (marks user offline)
+## How to use it
 
-**User**
-- Edit profile (username, email)
-- Upload profile picture
-- Online/offline presence, last-seen timestamps
+- The sidebar lists all registered users. It also shows online status, recent messages and unread counts. Open a conversation to mark messages read.
+- Use the three-dot menu on your messages to edit or delete them. Deleted messages become placeholders. Use **Load earlier messages** for older history.
+- Select your avatar to update your profile or get your QR code. The other account can open the copied invite link and sign in to reach your chat. A localhost invite only works on the same computer. A phone needs a publicly reachable HTTPS frontend for camera scanning.
+- If the connection drops, ChatFlow retries the live channel and reloads the active conversation. Sending waits for the server to store the message. After an uncertain network error, check history before resending.
 
-**Chat**
-- Real-time one-to-one messaging over WebSockets
-- Typing indicators, delivered/read receipts
-- Emoji picker, auto-scroll, timestamps
-- Edit / delete messages
-- Unread message counts, conversation search
+## Local data and development
 
-**QR Code Chat Initiation (signature feature)**
-- Every user automatically gets a personal QR code on registration
-- QR encodes only an opaque UUID deep link — never credentials
-- In-app camera scanner (desktop webcam + mobile camera) via `html5-qrcode`
-- Scanning resolves the user server-side, blocks self-chats, and opens or
-  creates the conversation
-- Download QR as PNG, copy shareable link, "Recently Scanned" history,
-  deep-link support (`/chat/{uuid}`) that opens the right conversation
-  after login
+Accounts and messages live in backend/chatflow.sqlite3. The local token key lives in backend/.local-key. Profile images and QR codes live in backend/app/static. These files are private to your installation. Back them up before moving the project. Never commit them or .env files.
 
----
+For Vite hot reload, run the backend from backend/ using `python -m uvicorn app.main:app --reload --port 8000` in the project environment. In frontend/ run `npm ci`, then `npm run dev`. The Vite proxy forwards /api, /api/ws and /static. Set FRONTEND_ORIGIN=http://localhost:5173 in backend/.env for Vite invite links. Remove the override for the bundled app.
 
-## Folder Structure
+Run the automated integration test from the project root after setup:
 
-```
-chatflow/
-├── backend/
-│   ├── app/
-│   │   ├── main.py            # FastAPI app, CORS, static mount
-│   │   ├── database.py        # SQLAlchemy engine/session
-│   │   ├── models.py          # User, Message ORM models
-│   │   ├── schemas.py         # Pydantic request/response models
-│   │   ├── auth.py            # bcrypt hashing + JWT
-│   │   ├── dependencies.py    # get_current_user
-│   │   ├── crud.py            # DB query functions
-│   │   ├── utils.py           # QR generation, file uploads
-│   │   ├── websocket.py       # ConnectionManager
-│   │   ├── static/            # generated QR codes & profile pics
-│   │   └── routers/
-│   │       ├── auth.py        # /api/auth/*
-│   │       ├── users.py       # /api/users, /api/profile, QR endpoints
-│   │       └── chat.py        # /api/messages, /api/ws/{token}
-│   ├── requirements.txt
-│   ├── .env.example
-│   └── README.md
-│
-└── frontend/
-    ├── src/
-    │   ├── pages/              # Login, Register, Dashboard, Profile, ScanQR, ChatDeepLink
-    │   ├── components/         # Sidebar, ChatBox, MessageBubble, UserCard, Navbar, EmojiPicker, QrCard...
-    │   ├── context/AuthContext.jsx
-    │   ├── hooks/               # useAuth, useSocket
-    │   ├── services/            # api.js (axios), socket.js (WebSocket client)
-    │   └── utils/format.js
-    ├── package.json
-    └── vite.config.js
-```
+- Windows: `.venv\Scripts\python.exe backend\test_chatflow.py`
+- macOS/Linux: `.venv/bin/python backend/test_chatflow.py`
+- Frontend: run `npm run lint` and `npm run build` inside frontend/.
 
----
+The test starts a temporary server and isolated database. It checks sign-up, authentication, self-chat rejection, QR resolution, WebSocket messaging, typing, unread counts, read receipts, ownership checks, edits, deletion, offline delivery and pagination.
 
-## API Endpoints
+## Render API, Railway MySQL and Vercel UI
 
-| Method | Endpoint | Description |
-|---|---|---|
-| POST | `/api/auth/register` | Create account, auto-generates QR, returns JWT |
-| POST | `/api/auth/login` | Authenticate, returns JWT |
-| POST | `/api/auth/logout` | Mark user offline |
-| GET | `/api/users` | List all users with live presence |
-| GET/PUT | `/api/profile` | Get / update current user |
-| POST | `/api/profile/picture` | Upload profile picture |
-| GET | `/api/conversations` | Sidebar: partners, last message, unread count |
-| GET | `/api/messages/{user_id}` | Conversation history (marks read) |
-| POST | `/api/message` | Send message (REST fallback) |
-| PUT | `/api/message/{id}` | Edit own message |
-| DELETE | `/api/message/{id}` | Soft-delete own message |
-| GET | `/api/my-qr` | Current user's QR image + deep link |
-| POST | `/api/generate-qr` | Regenerate QR image |
-| GET | `/api/user-by-qr/{uuid}` | Resolve a QR UUID to a public profile |
-| POST | `/api/scan-qr` | Validate a scanned QR and check for existing conversation |
-| WS | `/api/ws/{token}` | Real-time channel: `message`, `typing`, `read` events |
+Deploy both components from the **same revision**. The live protocol changed. Existing deployments should rotate any database password or signing key that was ever checked into Git before deployment. Put secrets only in server-side environment variables.
 
-Full interactive docs (Swagger): `http://localhost:8000/docs`
+| Setting | Value |
+| --- | --- |
+| Render root directory | backend |
+| Build command | `pip install -r requirements.txt` |
+| Start command | `uvicorn app.main:app --host 0.0.0.0 --port $PORT --workers 1` |
+| Health check | /health/db |
+| DATABASE_URL | Railway MySQL public connection URL with the public TCP port and database name. Either mysql:// or mysql+pymysql:// works. |
+| SECRET_KEY | A fresh random key. Generate locally with `python -c "import secrets; print(secrets.token_urlsafe(48))"` |
+| FRONTEND_ORIGIN | Exact HTTPS address of your frontend without a path or trailing slash |
+| Vercel root | frontend (Vite, npm run build, output dist) |
+| VITE_API_BASE_URL | Render HTTPS service origin without /api or a trailing slash |
 
----
+Remove old VITE_WS_BASE_URL overrides unless using a separate WebSocket endpoint. The app derives wss:// from the HTTPS API origin. Keep the Render service at one process and one instance because active WebSocket connections live in memory. For durable uploaded avatars, mount persistent storage at the profile directory or integrate object storage. QR images are regenerated when requested.
 
-## Local Setup
+### Verification
 
-### Backend
-```bash
-cd backend
-python -m venv venv && source venv/bin/activate   # Windows: venv\Scripts\activate
-pip install -r requirements.txt
-cp .env.example .env        # edit DATABASE_URL and SECRET_KEY
-```
-Create the database:
-```sql
-CREATE DATABASE chatflow CHARACTER SET utf8mb4;
-```
-Run it:
-```bash
-uvicorn app.main:app --reload --port 8000
-```
-
-### Frontend
-```bash
-cd frontend
-npm install
-cp .env.example .env        # points at http://localhost:8000 by default
-npm run dev
-```
-Visit `http://localhost:5173`.
-
----
-
-## Deployment
-
-**Backend → Render**
-1. Push `backend/` to GitHub.
-2. New Web Service on Render, root directory `backend`.
-3. Build command: `pip install -r requirements.txt`
-4. Start command: `uvicorn app.main:app --host 0.0.0.0 --port $PORT`
-5. Add environment variables from `.env.example` (`DATABASE_URL` pointing at your MySQL instance, a strong `SECRET_KEY`, `FRONTEND_ORIGIN` set to your Vercel URL, `APP_BASE_URL` set to your Render URL).
-
-**MySQL → Railway**
-1. New MySQL instance on Railway.
-2. Copy the connection string into Render's `DATABASE_URL` as
-   `mysql+pymysql://user:password@host:port/railway`.
-
-**Frontend → Vercel**
-1. Import the repo, root directory `frontend`.
-2. Framework preset: Vite.
-3. Environment variables: `VITE_API_BASE_URL` and `VITE_WS_BASE_URL` (use `wss://` for the deployed backend) pointing at your Render URL.
-
----
-
-## Security Notes
-- Passwords are hashed with bcrypt and never stored or logged in plaintext.
-- JWTs are required on all protected REST routes and the WebSocket handshake.
-- QR codes encode only an opaque UUID — scanning one cannot leak an email,
-  password, or any other credential.
-- All scanned QR data is re-validated server-side (`/api/scan-qr`) before a
-  chat is opened; self-chat is explicitly blocked.
-- CORS is restricted to the configured frontend origin.
-
----
-
-## Resume Bullet Points (ATS-friendly)
-
-- Engineered a full-stack real-time chat application using FastAPI, React, and MySQL, implementing JWT authentication, bcrypt password hashing, and WebSocket-based one-to-one messaging with typing indicators and read receipts.
-- Designed a normalized relational schema (SQLAlchemy ORM) for users and messages, supporting message editing, soft-deletion, and unread-count aggregation across conversations.
-- Developed a QR code-based user discovery system enabling instant one-to-one chat initiation, encoding only opaque UUID identifiers to protect user privacy.
-- Integrated real-time QR code generation and camera-based scanning (html5-qrcode) for seamless cross-platform user connections on desktop and mobile.
-- Implemented secure server-side QR validation to prevent self-chat and unauthorized access, with deep-link support for one-tap conversation start.
-- Built a responsive React (Vite + Tailwind) frontend with Context API state management, protected routing, and a custom WebSocket client with auto-reconnect.
-- Deployed a production environment across Render (API), Vercel (frontend), and Railway (MySQL), with environment-based configuration and CORS hardening.
-
----
-
-## Future Enhancements
-- Group chat / channels
-- Message reactions and threaded replies
-- Push notifications (web + mobile)
-- End-to-end encryption
-- Voice/video calling via WebRTC
-- Redis-backed pub/sub for horizontal WebSocket scaling
+Check the API's /health/db endpoint for a connected database. Open the Vercel frontend in two isolated browser sessions and repeat the local send/receive test. If startup fails, check the public Railway hostname and port, the database name, the rotated password, and Render build logs. The app deliberately stops on hosted database failure to avoid storing messages in a temporary database.

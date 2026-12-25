@@ -27,7 +27,7 @@ export default function MessageBubble({ message, isOwn, onEdit, onDelete }) {
           {editing ? (
             <div className="flex flex-col gap-1">
               <input
-                autoFocus
+                autoFocus maxLength={4000}
                 value={draft}
                 onChange={(e) => setDraft(e.target.value)}
                 onKeyDown={(e) => e.key === "Enter" && submitEdit()}
@@ -56,15 +56,15 @@ export default function MessageBubble({ message, isOwn, onEdit, onDelete }) {
         </div>
 
         {isOwn && !message.is_deleted && (
-          <div className="absolute top-0 -left-7 opacity-0 group-hover:opacity-100 transition">
+          <div className="absolute top-0 -left-7 opacity-100 sm:opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition">
             <button
-              onClick={() => setMenuOpen((o) => !o)}
+              aria-label="Message options" onClick={() => setMenuOpen((o) => !o)}
               className="w-6 h-6 rounded-full hover:bg-slate-200 text-slate-400 text-xs"
             >
               ⋮
             </button>
             {menuOpen && (
-              <div className="absolute z-10 -left-24 top-6 bg-white border border-slate-200 rounded-lg shadow-lg text-xs w-24 overflow-hidden">
+              <div className="absolute z-10 left-0 top-6 bg-white border border-slate-200 rounded-lg shadow-lg text-xs w-24 overflow-hidden">
                 <button
                   onClick={() => {
                     setEditing(true);

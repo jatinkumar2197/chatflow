@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Html5Qrcode } from "html5-qrcode";
+import { useAuth } from "../hooks/useAuth";
 import Navbar from "../components/Navbar.jsx";
 import { scanQr, API_BASE_URL } from "../services/api";
 import { resolveAssetUrl, initials } from "../utils/format";
@@ -16,12 +17,14 @@ function extractQrUuid(raw) {
 
 export default function ScanQR() {
   const navigate = useNavigate();
+  const {user} = useAuth();
+  const recentKey = "chatflow_recent_scans_" + user.id;
   const scannerRef = useRef(null);
   const [scanning, setScanning] = useState(false);
   const [error, setError] = useState("");
   const [result, setResult] = useState(null); // { user, conversation_exists }
   const [recentScans, setRecentScans] = useState(() => {
-    const stored = localStorage.getItem("chatflow_recent_scans");
+    const stored = localStorage.getItem(recentKey);
     return stored ? JSON.parse(stored) : [];
   });
 
@@ -47,7 +50,7 @@ export default function ScanQR() {
         ...recentScans.filter((u) => u.id !== res.data.user.id),
       ].slice(0, 5);
       setRecentScans(updated);
-      localStorage.setItem("chatflow_recent_scans", JSON.stringify(updated));
+      localStorage.setItem(recentKey, JSON.stringify(updated));
     } catch (err) {
       setError(err.response?.data?.detail || "Invalid or unrecognized QR code.");
     }
@@ -89,7 +92,7 @@ export default function ScanQR() {
           <div className="bg-white border border-slate-200 rounded-2xl p-6 text-center">
             <p className="font-semibold text-slate-800 mb-1">Scan a ChatFlow QR Code</p>
             <p className="text-xs text-slate-400 mb-4">
-              Point your camera at someone's QR code to start chatting instantly.
+              Point your camera at someone’s QR code to start chatting instantly.
             </p>
 
             <div

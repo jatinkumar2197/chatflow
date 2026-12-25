@@ -48,7 +48,7 @@ export default function Sidebar({ users, conversations, activeUserId, onSelectUs
 
       <div className="flex-1 overflow-y-auto px-2 py-2 space-y-1">
         {sortedUsers.length === 0 && (
-          <p className="text-center text-sm text-slate-400 mt-8">No users found</p>
+          <p className="text-center text-sm text-slate-400 mt-8">{search ? "No matches" : "No other accounts yet. Invite a friend from your profile."}</p>
         )}
         {sortedUsers.map((u) => {
           const convo = conversationMap.get(u.id);
@@ -57,7 +57,7 @@ export default function Sidebar({ users, conversations, activeUserId, onSelectUs
               key={u.id}
               user={u}
               active={activeUserId === u.id}
-              unreadCount={convo?.unread_count || 0}
+              unreadCount={activeUserId === u.id ? 0 : convo?.unread_count || 0}
               lastMessage={convo?.last_message}
               onClick={() => onSelectUser(u)}
             />

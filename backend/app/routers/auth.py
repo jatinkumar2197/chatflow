@@ -1,7 +1,7 @@
 """
 Authentication routes: register, login, logout.
 """
-import os
+from ..database import QR_ORIGIN as APP_BASE_URL
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
@@ -13,8 +13,6 @@ from ..dependencies import get_current_user
 from .. import models
 
 router = APIRouter(prefix="/api/auth", tags=["Authentication"])
-
-APP_BASE_URL = os.getenv("APP_BASE_URL", "http://localhost:8000")
 
 
 @router.post("/register", response_model=schemas.Token, status_code=status.HTTP_201_CREATED)
@@ -52,10 +50,6 @@ def login(credentials: schemas.UserLogin, db: Session = Depends(get_db)):
 
 
 @router.post("/logout")
-def logout(current_user: models.User = Depends(get_current_user), db: Session = Depends(get_db)):
-    """
-    Log out the current user. JWTs are stateless, so logout is enforced
-    client-side by discarding the token; here we also mark the user offline.
-    """
-    crud.update_user_status(db, current_user, is_online=False)
+def logout(current_user: models.User = Depends(get_current_user)):
+    """Clients discard their JWT. Socket disconnect handles presence across tabs."""
     return {"detail": "Successfully logged out"}

@@ -1,47 +1,44 @@
-"""
-Authentication utilities: password hashing and JWT token creation/verification.
-"""
 import os
+import secrets
 from datetime import datetime, timedelta, timezone
-from typing import Optional
-
-from dotenv import load_dotenv
-from jose import jwt, JWTError
-from passlib.context import CryptContext
-
-load_dotenv()
-
-SECRET_KEY = os.getenv("SECRET_KEY", "insecure_default_secret")
-ALGORITHM = os.getenv("ALGORITHM", "HS256")
-ACCESS_TOKEN_EXPIRE_MINUTES = int(os.getenv("ACCESS_TOKEN_EXPIRE_MINUTES", "1440"))
-
-pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
+import bcrypt
+import jwt
+from .database import ROOT, HOSTED
 
 
-def hash_password(password: str) -> str:
-    """Hash a plaintext password using bcrypt."""
-    return pwd_context.hash(password)
+def signing_key():
+    key = os.getenv("SECRET_KEY", "").strip()
+    if key and len(key) >= 32:
+        return key
+    if HOSTED or key:
+        raise RuntimeError("Set SECRET_KEY to a random string of at least 32 characters.")
+    path = ROOT / ".local-key"
+    if not path.exists():
+        with os.fdopen(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w") as out:
+            out.write(secrets.token_urlsafe(48))
+    return path.read_text().strip()
 
 
-def verify_password(plain_password: str, hashed_password: str) -> bool:
-    """Check a plaintext password against a bcrypt hash."""
-    return pwd_context.verify(plain_password, hashed_password)
+SECRET_KEY = signing_key()
+LIFETIME = int(os.getenv("ACCESS_TOKEN_EXPIRE_MINUTES", "1440"))
 
 
-def create_access_token(data: dict, expires_delta: Optional[timedelta] = None) -> str:
-    """Create a signed JWT access token embedding the given claims."""
-    to_encode = data.copy()
-    expire = datetime.now(timezone.utc) + (
-        expires_delta or timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)
-    )
-    to_encode.update({"exp": expire})
-    return jwt.encode(to_encode, SECRET_KEY, algorithm=ALGORITHM)
+def hash_password(password):
+    return bcrypt.hashpw(password.encode(), bcrypt.gensalt()).decode()
 
 
-def decode_access_token(token: str) -> Optional[dict]:
-    """Decode and verify a JWT. Returns the payload or None if invalid/expired."""
+def verify_password(plain_password, hashed_password):
+    encoded = plain_password.encode()
+    return len(encoded) <= 72 and bcrypt.checkpw(encoded, hashed_password.encode())
+
+
+def create_access_token(data):
+    expires = datetime.now(timezone.utc) + timedelta(minutes=LIFETIME)
+    return jwt.encode({**data, "exp": expires}, SECRET_KEY, algorithm="HS256")
+
+
+def decode_access_token(token):
     try:
-        payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
-        return payload
-    except JWTError:
+        return jwt.decode(token, SECRET_KEY, algorithms=["HS256"], options={"require": ["sub", "exp"]})
+    except jwt.InvalidTokenError:
         return None
